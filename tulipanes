@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nuestro jardín de tulipanes</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 14px;
+      background: linear-gradient(180deg, #fce7f3 0%, #fff1f2 68%, #dcfce7 100%);
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .marco {
+      width: 100%;
+      max-width: 680px;
+      background: rgba(255, 255, 255, 0.92);
+      border-radius: 22px;
+      padding: 14px;
+      box-shadow: 0 18px 42px rgba(136, 19, 55, 0.14);
+    }
+    .barra {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 0.95rem;
+      color: #881337;
+      font-weight: 600;
+    }
+    .acciones { display: flex; gap: 8px; }
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 7px 14px;
+      background: #e11d48;
+      color: #ffffff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secundario {
+      background: #e5e7eb;
+      color: #1f2937;
+    }
+    canvas {
+      width: 100%;
+      height: 410px;
+      display: block;
+      border-radius: 16px;
+      background: linear-gradient(180deg, #e0f2fe 0%, #fff5f7 66%, #86efac 66%, #22c55e 100%);
+      touch-action: manipulation;
+      cursor: crosshair;
+    }
+    .nota {
+      margin: 10px 4px 2px;
+      text-align: center;
+      color: #881337;
+      font-size: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <main class="marco">
+    <div class="barra">
+      <span id="contador">Tulipanes plantados: 0</span>
+      <div class="acciones">
+        <button type="button" id="ramoBtn">+ Ramo</button>
+        <button type="button" class="secundario" id="limpiarBtn">Limpiar</button>
+      </div>
+    </div>
+    <canvas id="jardin"></canvas>
+    <p class="nota" id="dedicatoria">Toca el jardín para plantar tulipanes 🌷</p>
+  </main>
+
+  <script>
+    const canvas = document.getElementById('jardin');
+    const ctx = canvas.getContext('2d');
+    const contadorEl = document.getElementById('contador');
+    const dedicatoriaEl = document.getElementById('dedicatoria');
+
+    // Leer dedicatoria desde la URL (?para=Nombre&mensaje=Texto)
+    const params = new URLSearchParams(location.search);
+    if (params.get('para')) {
+      dedicatoriaEl.textContent = `Para ${params.get('para')}: toca para sembrar tu jardín 🌷`;
+      document.title = `Jardín de tulipanes para ${params.get('para')}`;
+    }
+    if (params.get('mensaje')) {
+      dedicatoriaEl.textContent = params.get('mensaje');
+    }
+
+    const paletas = [
+      { claro: '#fda4af', oscuro: '#e11d48' }, // rojo rosado
+      { claro: '#f9a8d4', oscuro: '#db2777' }, // fucsia
+      { claro: '#d8b4fe', oscuro: '#9333ea' }, // morado
+      { claro: '#fef08a', oscuro: '#eab308' }, // amarillo
+      { claro: '#fed7aa', oscuro: '#f97316' }  // durazno
+    ];
+
+    let cssW = 640;
+    let cssH = 410;
+    const flores = [];
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cssW = Math.max(300, rect.width);
+      cssH = Math.max(260, rect.height);
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    resize();
+    window.addEventListener('resize', resize);
+
+    function plantarTulipan(x, y, ahoraSeg) {
+      const baseY = Math.max(cssH * 0.88, Math.min(cssH - 12, y + 70));
+      const objetivoY = Math.max(70, Math.min(cssH * 0.68, y));
+      const color = paletas[Math.floor(Math.random() * paletas.length)];
+
+      flores.push({
+        x,
+        baseY,
+        objetivoY,
+        nacimiento: ahoraSeg,
+        escala: 0.85 + Math.random() * 0.35,
+        fase: Math.random() * Math.PI * 2,
+        claro: color.claro,
+        oscuro: color.oscuro
+      });
+
+      contadorEl.textContent = `Tulipanes plantados: ${flores.length}`;
+    }
+
+    function sembrarRamoInicial() {
+      const puntos = [0.22, 0.36, 0.5, 0.64, 0.78];
+      puntos.forEach((p, i) => {
+        setTimeout(() => {
+          plantarTulipan(cssW * p, cssH * (0.4 + (i % 2) * 0.08), performance.now() / 1000);
+        }, i * 160);
+      });
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const r = canvas.getBoundingClientRect();
+      plantarTulipan(e.clientX - r.left, e.clientY - r.top, performance.now() / 1000);
+    });
+
+    document.getElementById('ramoBtn').addEventListener('click', sembrarRamoInicial);
+    document.getElementById('limpiarBtn').addEventListener('click', () => {
+      flores.length = 0;
+      contadorEl.textContent = 'Tulipanes plantados: 0';
+    });
+
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const easeOut = (v) => 1 - Math.pow(1 - v, 3);
+
+    function dibujarHoja(x, y, lado, escala) {
+      if (escala <= 0.01) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(lado * escala, escala);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(36, -18, 28, -58);
+      ctx.quadraticCurveTo(6, -28, 0, 0);
+      ctx.fillStyle = '#43a047';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function dibujarCopa(x, topY, escala, claro, oscuro) {
+      if (escala <= 0.01) return;
+      ctx.save();
+      ctx.translate(x, topY + 8);
+      ctx.scale(escala, escala);
+
+      const grad = ctx.createLinearGradient(0, -52, 0, 18);
+      grad.addColorStop(0, claro);
+      grad.addColorStop(1, oscuro);
+
+      ctx.beginPath();
+      ctx.moveTo(-22, 8);
+      ctx.bezierCurveTo(-36, -32, -12, -56, 0, -24);
+      ctx.bezierCurveTo(12, -56, 36, -32, 22, 8);
+      ctx.quadraticCurveTo(0, 20, -22, 8);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function dibujarTulipan(f, t) {
+      const p = clamp01((t - f.nacimiento) / 1.1);
+      if (p <= 0) return;
+
+      const pTallo = easeOut(clamp01(p / 0.55));
+      const pHojas = easeOut(clamp01((p - 0.3) / 0.4));
+      const pCopa  = easeOut(clamp01((p - 0.5) / 0.5));
+
+      const brisa = Math.sin(t * 1.5 + f.fase) * 4 * pTallo;
+      const topY = f.baseY - (f.baseY - f.objetivoY) * pTallo;
+      const copaX = f.x + brisa;
+
+      // Tallo
+      ctx.beginPath();
+      ctx.moveTo(f.x, f.baseY);
+      ctx.quadraticCurveTo(f.x - 8, (f.baseY + topY) / 2, copaX, topY);
+      ctx.strokeStyle = '#15803d';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Hojas y copa
+      const altoTotal = f.baseY - f.objetivoY;
+      dibujarHoja(f.x, f.baseY - altoTotal * 0.22, -1, pHojas * f.escala);
+      dibujarHoja(f.x, f.baseY - altoTotal * 0.32, 1, pHojas * f.escala * 0.9);
+      dibujarCopa(copaX, topY, pCopa * f.escala, f.claro, f.oscuro);
+    }
+
+    function loop(now) {
+      const t = now / 1000;
+      ctx.clearRect(0, 0, cssW, cssH);
+      for (const f of flores) dibujarTulipan(f, t);
+      requestAnimationFrame(loop);
+    }
+
+    sembrarRamoInicial();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
